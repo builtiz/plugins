@@ -17,8 +17,7 @@
     "bluesky",
     "mastodon",
     "linkedin",
-    "x",
-    "telegram"
+    "x"
   ],
   "privacyPolicyUrl": "https://builtiz.com/privacy",
   "icon": "./icon.png"
