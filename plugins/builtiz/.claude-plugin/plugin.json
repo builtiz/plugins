@@ -19,5 +19,6 @@
     "linkedin",
     "x"
   ],
-  "privacyPolicyUrl": "https://builtiz.com/privacy"
+  "privacyPolicyUrl": "https://builtiz.com/privacy",
+  "icon": "./icon.png"
 }
