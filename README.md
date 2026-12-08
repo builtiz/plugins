@@ -21,7 +21,7 @@ claude plugin install builtiz@builtiz
 The plugin adds:
 
 - **The Builtiz MCP server** (`https://app.builtiz.com/mcp`). The first time a tool needs your account, run `/mcp`, choose builtiz, and sign in. Builtiz asks what the assistant may do: write drafts only, or also schedule and post (the assistant is told to ask you first).
-- **`/builtiz:announce`**, a skill that reads what you shipped (commits, your changelog, merged pull requests), writes one post in your voice, shapes it for each network you've connected, and saves it in Builtiz as a draft. It schedules or posts only after your yes in the chat to the exact words, accounts and time it showed you. Say "announce what I shipped today", or run `/builtiz:announce v1.4`.
+- **`/builtiz:announce`**, a skill that reads what you shipped (commits, your changelog, merged pull requests), writes one post in your voice, shapes it for each network you've connected, and saves it in Builtiz as a draft. It is told to schedule or post only after your yes in the chat to the exact words, accounts and time it showed you. Say "announce what I shipped today", or run `/builtiz:announce v1.4`.
 
 ## What the assistant can and cannot do
 
@@ -35,7 +35,7 @@ If you run Builtiz yourself, fork this repository, change the `url` in `plugins/
 
 ## Privacy
 
-The skill reads your git history on your machine. It adds a link to your repository only if you agree to it, builds it from the repository's host, owner and name alone (never a token or password in your git remote), and leaves it out for a private repository unless you ask for it. The words of the post it writes are sent to Builtiz to count and save; your commits and files are not. What Builtiz keeps and why: [builtiz.com/privacy](https://builtiz.com/privacy).
+The skill reads your git history on your machine. It adds a link to your repository only if you agree to it, builds it only from the github.com address GitHub gives for a public repository (never from your git remote, which can hold a token), and otherwise leaves it out unless you give the link yourself. The words of the post it writes are sent to Builtiz to count and save; your commits and files are not. What Builtiz keeps and why: [builtiz.com/privacy](https://builtiz.com/privacy).
 
 ## Licence
 
