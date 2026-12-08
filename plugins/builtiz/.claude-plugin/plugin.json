@@ -1,0 +1,23 @@
+{
+  "name": "builtiz",
+  "version": "0.1.0",
+  "description": "Connects Claude Code to Builtiz and adds /builtiz:announce, which turns what you shipped into a post for each network. Builtiz saves it as a draft, or schedules it after your yes in the chat.",
+  "author": {
+    "name": "Builtiz",
+    "url": "https://builtiz.com"
+  },
+  "homepage": "https://builtiz.com",
+  "repository": "https://github.com/builtiz/plugins",
+  "license": "MIT",
+  "keywords": [
+    "social media",
+    "scheduling",
+    "changelog",
+    "announce",
+    "bluesky",
+    "mastodon",
+    "linkedin",
+    "x"
+  ],
+  "privacyPolicyUrl": "https://builtiz.com/privacy"
+}

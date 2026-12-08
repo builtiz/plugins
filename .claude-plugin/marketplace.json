@@ -1,0 +1,12 @@
+{
+  "name": "builtiz",
+  "description": "Builtiz plugins for AI assistants: write a post once, shaped for each network, and schedule it after your yes.",
+  "owner": { "name": "Builtiz", "url": "https://builtiz.com" },
+  "plugins": [
+    {
+      "name": "builtiz",
+      "source": "./plugins/builtiz",
+      "description": "Connects Claude Code to Builtiz and adds /builtiz:announce, which turns what you shipped into a post for each network."
+    }
+  ]
+}
