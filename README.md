@@ -21,22 +21,21 @@ claude plugin install builtiz@builtiz
 The plugin adds:
 
 - **The Builtiz MCP server** (`https://app.builtiz.com/mcp`). The first time a tool needs your account, run `/mcp`, choose builtiz, and sign in. Builtiz asks what the assistant may do: write drafts only, or also schedule after you confirm in the chat.
-- **`/builtiz:announce`**, a skill that reads what you shipped (commits, your changelog, merged pull requests), writes one post in your voice, shapes it for Bluesky, LinkedIn, Mastodon, X and Threads, and saves it in Builtiz as a draft. It schedules or posts only after your yes in the chat. Say "announce what I shipped today", or run `/builtiz:announce v1.4`.
+- **`/builtiz:announce`**, a skill that reads what you shipped (commits, your changelog, merged pull requests), writes one post in your voice, shapes it for Bluesky, LinkedIn, Mastodon and X (Threads when it opens), and saves it in Builtiz as a draft. It schedules or posts only after your yes in the chat to the exact words, accounts and time it showed you. Say "announce what I shipped today", or run `/builtiz:announce v1.4`.
 
 ## What the assistant can and cannot do
 
-- Builtiz never posts without your yes in the chat, and you can unschedule anything an assistant scheduled before it posts.
-- An assistant posts only to the social accounts you chose for it, and at most 10 posts a day across all your assistants.
-- Post now waits 5 minutes. Builtiz emails you with an Undo unless you turned those emails off.
+- The assistant is told to schedule or post only after you say yes in the chat to the exact words, accounts and time. Builtiz cannot see your chat, so it adds its own limits: an assistant posts only if you allowed it to, only to the social accounts you chose for it, and at most 10 posts a day across all your assistants.
+- Post now waits 5 minutes, and Builtiz emails you a link to undo any assistant post due within the hour, unless you turned those emails off. You can unschedule anything an assistant scheduled before it posts.
 - Disconnect it any time in Builtiz: Settings, AI assistants.
 
 ## Your own copy of Builtiz
 
-If you run Builtiz yourself, change the `url` in `plugins/builtiz/.mcp.json` to your copy's `MCP_URL` (by default your app's address followed by `/mcp`).
+If you run Builtiz yourself, fork this repository, change the `url` in `plugins/builtiz/.mcp.json` to your copy's `MCP_URL` (by default your app's address followed by `/mcp`), and add your fork as the marketplace instead.
 
 ## Privacy
 
-What Builtiz keeps and why: [builtiz.com/privacy](https://builtiz.com/privacy).
+The skill reads your git history on your machine. The words of the post it writes are sent to Builtiz to count and save; your commits and files are not. What Builtiz keeps and why: [builtiz.com/privacy](https://builtiz.com/privacy).
 
 ## Licence
 
