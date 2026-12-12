@@ -20,7 +20,7 @@ claude plugin install builtiz@builtiz
 
 The plugin adds:
 
-- **The Builtiz MCP server** (`https://app.builtiz.com/mcp`). The first time a tool needs your account, run `/mcp`, choose builtiz, and sign in. Builtiz asks what the assistant may do: write drafts only, or also schedule and post (the assistant is told to ask you first).
+- **The Builtiz MCP server** (`https://app.builtiz.com/mcp`). The first time a tool needs your account, sign in. In your terminal, outside Claude Code, run `claude mcp login plugin:builtiz:builtiz`. Builtiz opens in your browser and asks what the assistant may do. Keep "Schedule after you confirm in the chat" to let it schedule and post, or choose "Drafts only". Then press Allow. Already inside Claude Code? Type `/mcp`, choose Builtiz's server, then "Authenticate". If you added Builtiz before with [the steps on builtiz.com](https://builtiz.com/assistants/claude-code), Claude Code uses that one. Then run `claude mcp login builtiz` instead.
 - **`/builtiz:announce`**, a skill that reads what you shipped (commits, your changelog, merged pull requests), writes one post in your voice, shapes it for each network you've connected, and saves it in Builtiz as a draft. It is told to schedule or post only after your yes in the chat to the exact words, accounts and time it showed you. Say "announce what I shipped today", or run `/builtiz:announce v1.4`.
 
 ## What the assistant can and cannot do
