@@ -1,0 +1,14 @@
+{
+  "name": "builtiz",
+  "version": "0.1.0",
+  "description": "Builtiz from your terminal: write drafts, schedule posts and list what is scheduled, signed in with a code you allow in Builtiz.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "builtiz": "bin/builtiz.mjs" },
+  "files": ["bin", "src", "README.md", "LICENSE"],
+  "engines": { "node": ">=22" },
+  "homepage": "https://builtiz.com",
+  "repository": { "type": "git", "url": "git+https://github.com/builtiz/plugins.git", "directory": "cli" },
+  "keywords": ["builtiz", "social media", "scheduler", "mcp", "cli"],
+  "scripts": { "test": "node --test test/*.test.mjs" }
+}

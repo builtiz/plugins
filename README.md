@@ -29,6 +29,14 @@ The plugin adds:
   Builtiz opens in your browser and asks what the assistant may do. Keep "Schedule after you confirm in the chat" to let it schedule and post. The assistant is told to ask you first. Or choose "Drafts only". Then press Allow. If you added Builtiz before with [the steps on builtiz.com](https://builtiz.com/assistants/claude-code), Claude Code uses that one. Then run `claude mcp login builtiz` instead. Already inside Claude Code? Type `/mcp`, choose Builtiz's server, then "Authenticate". We tested that on an earlier Claude Code.
 - **`/builtiz:announce`**, a skill that reads what you shipped (commits, your changelog, merged pull requests), writes one post in your voice, shapes it for each network you've connected, and saves it in Builtiz as a draft. It is told to schedule or post only after your yes in the chat to the exact words, accounts and time it showed you. Say "announce what I shipped today", or run `/builtiz:announce v1.4`.
 
+## Your terminal
+
+```
+npx builtiz login
+```
+
+Builtiz's own command line: write drafts, schedule posts and see what is scheduled, with no AI assistant. It signs in with a code you type in Builtiz, and schedules only after you say yes in the terminal. How to use it: [cli/README.md](cli/README.md).
+
 ## What the assistant can and cannot do
 
 - The assistant is told to schedule or post only after you say yes in the chat to the exact words, accounts and time. Builtiz cannot see your chat, so it adds its own limits: an assistant posts only if you allowed it to, only to the social accounts you chose for it, and at most 10 posts a day across all your assistants.
