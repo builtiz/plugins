@@ -9,6 +9,10 @@ export function fakeBuiltiz() {
     calls: [],
     /** What the token route answers for the device code, in order; the last repeats. */
     pollAnswers: [{ error: 'authorization_pending' }],
+    /** Changes to the two descriptions, to test a server that names another resource or sign-in server. */
+    resourceBody: {},
+    serverBody: {},
+    codeBody: {},
     scope: 'offline_access drafts posts',
     tokens: 0,
     refreshes: 0,
@@ -33,17 +37,18 @@ export function fakeBuiltiz() {
     const url = new URL(String(input));
     const body = typeof init.body === 'string' ? init.body : '';
     state.calls.push({ method: init.method ?? 'GET', url: url.href, body, headers: init.headers ?? {} });
-    if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(200, { resource: SERVER, authorization_servers: ['https://app.builtiz.test/api/auth'] });
+    if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(200, { resource: SERVER, authorization_servers: ['https://app.builtiz.test/api/auth'], ...state.resourceBody });
     if (url.pathname === '/.well-known/oauth-authorization-server/api/auth') {
       return json(200, {
         issuer: 'https://app.builtiz.test/api/auth',
         token_endpoint: 'https://app.builtiz.test/api/auth/oauth2/token',
         revocation_endpoint: 'https://app.builtiz.test/api/auth/oauth2/revoke',
         device_authorization_endpoint: 'https://app.builtiz.test/api/auth/device/code',
+        ...state.serverBody,
       });
     }
     if (url.pathname === '/api/auth/device/code') {
-      return json(200, { device_code: 'device-secret', user_code: 'WDJBMJHT', verification_uri: 'https://app.builtiz.test/assistants/code', verification_uri_complete: 'https://app.builtiz.test/assistants/code?user_code=WDJBMJHT', expires_in: 600, interval: 5 });
+      return json(200, { device_code: 'device-secret', user_code: 'WDJBMJHT', verification_uri: 'https://app.builtiz.test/assistants/code', verification_uri_complete: 'https://app.builtiz.test/assistants/code?user_code=WDJBMJHT', expires_in: 600, interval: 5, ...state.codeBody });
     }
     if (url.pathname === '/api/auth/oauth2/token') {
       const fields = new URLSearchParams(body);

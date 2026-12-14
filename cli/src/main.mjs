@@ -60,12 +60,18 @@ const OPTIONS = {
 class UsageError extends Error {}
 
 /**
+ * Text as it may reach the terminal: no control characters (an escape sequence or a carriage return in a draft could
+ * redraw the lines shown before the yes) and no marks that turn text around. Line breaks and tabs stay.
+ */
+export const printable = (text) => String(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
+
+/**
  * Runs one command. `io` holds the streams and environment; tests also give `fetch`, `openUrl`, `ask`, `sleep` and
  * `now`. Answers the exit code: 0 done, 1 Builtiz refused or could not answer, 2 the command was not understood.
  */
 export async function main(argv, io) {
-  const out = (line = '') => io.stdout.write(`${line}\n`);
-  const err = (line) => io.stderr.write(`${line}\n`);
+  const out = (line = '') => io.stdout.write(`${printable(line)}\n`);
+  const err = (line) => io.stderr.write(`${printable(line)}\n`);
   let parsed;
   try {
     parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });

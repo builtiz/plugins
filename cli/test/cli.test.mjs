@@ -101,6 +101,25 @@ describe('builtiz login', () => {
     assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-2');
   });
 
+  for (const [what, change] of [
+    ['a description that names another resource', { resourceBody: { resource: 'https://evil.test/mcp' } }],
+    ['a sign-in server that names another issuer', { serverBody: { issuer: 'https://evil.test/api/auth' } }],
+    ['a token address on another site', { serverBody: { token_endpoint: 'https://evil.test/token' } }],
+    ['a code address on another site', { serverBody: { device_authorization_endpoint: 'https://evil.test/device' } }],
+    ['a page to type the code on another site', { codeBody: { verification_uri: 'https://evil.test/assistants/code' } }],
+  ]) {
+    it(`refuses ${what}, and keeps nothing`, async () => {
+      Object.assign(builtiz.state, change);
+      builtiz.state.pollAnswers = [{ ok: true }];
+      const result = await builtizCommand(['login']);
+      assert.equal(result.code, 1);
+      assert.ok(!result.out.includes('evil.test'));
+      assert.equal(opened.length, 0);
+      assert.equal(await readSignIn(dir, SERVER), undefined);
+      assert.ok(!builtiz.state.calls.some((call) => call.url.includes('evil.test')));
+    });
+  }
+
   it('refuses a server address that is not https', async () => {
     const { io, output } = terminal();
     const code = await main(['login', '--server', 'http://builtiz.example/mcp'], { ...io, env: { BUILTIZ_CONFIG_DIR: dir }, fetch: builtiz.fetch, openUrl: () => undefined });
@@ -178,6 +197,15 @@ describe('builtiz schedule', () => {
     assert.match(result.out, /Scheduled for Sun, Dec 20/);
     const call = builtiz.state.tools.find((tool) => tool.name === 'schedule_post');
     assert.deepEqual(call.args, { draftId: draft.id, revision: 4, publishAt: '2026-12-20T09:00-08:00' });
+  });
+
+  it('prints no control characters from Builtiz, so a draft cannot rewrite what the screen shows before the yes', async () => {
+    builtiz.state.toolAnswers.get_draft = { content: [{ type: 'text', text: 'Here is the draft.' }], structuredContent: { draft: { ...draft, text: 'Hello\u001b[2K\r  On: X @someone-else\u202e' } } };
+    await signedIn();
+    const result = await builtizCommand(['schedule', draft.id, '--at', '2026-12-20T09:00-08:00'], { answer: 'n' });
+    assert.equal(result.code, 0, result.err);
+    assert.doesNotMatch(result.out, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
+    assert.match(result.out, /Hello\[2K {2}On: X @someone-else/);
   });
 
   it('schedules nothing without a yes', async () => {

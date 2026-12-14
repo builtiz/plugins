@@ -46,6 +46,16 @@ function safeAddress(value) {
  * Where to sign in, read from Builtiz's own descriptions (RFC 9728, RFC 8414), so a copy of Builtiz someone runs
  * themselves works with only its MCP address.
  */
+/** Two addresses that name the same place, a closing / aside. */
+function sameAddress(a, b) {
+  if (typeof a !== 'string') return false;
+  try {
+    return new URL(a).href.replace(/\/$/, '') === new URL(b).href.replace(/\/$/, '');
+  } catch {
+    return false;
+  }
+}
+
 export async function discover(server, fetchImpl = fetch) {
   const mcp = safeAddress(server);
   if (!mcp) throw new SignInError(`${server} is not an address the command line can use. Use https, like https://app.builtiz.com/mcp.`, 'bad_server');
@@ -55,12 +65,15 @@ export async function discover(server, fetchImpl = fetch) {
   if (!resource.ok || !issuer) throw notAnswered(server);
   const metadataUrl = new URL(`/.well-known/oauth-authorization-server${issuer.pathname === '/' ? '' : issuer.pathname}`, issuer.origin);
   const metadata = await readJson(fetchImpl, metadataUrl, { headers: { accept: 'application/json' } }, server);
-  const device = safeAddress(metadata.body?.device_authorization_endpoint ?? '');
-  const token = safeAddress(metadata.body?.token_endpoint ?? '');
-  const revoke = safeAddress(metadata.body?.revocation_endpoint ?? '');
-  if (!metadata.ok || !token) throw notAnswered(server);
+  // The key is sent only where this server says, and only for this server: the description must name the address the
+  // person gave, the sign-in server must be the one it lists, and every address it gives must be on that server's site.
+  const sameSite = (address) => (address && address.origin === issuer.origin ? address : undefined);
+  const device = sameSite(safeAddress(metadata.body?.device_authorization_endpoint ?? ''));
+  const token = sameSite(safeAddress(metadata.body?.token_endpoint ?? ''));
+  const revoke = sameSite(safeAddress(metadata.body?.revocation_endpoint ?? ''));
+  if (!metadata.ok || !token || !sameAddress(metadata.body?.issuer, issuer.href) || !sameAddress(resource.body?.resource, mcp.href)) throw notAnswered(server);
   if (!device) throw new SignInError(`This copy of Builtiz does not offer signing in from a terminal yet. Nothing was changed.`, 'no_device_flow');
-  return { resource: resource.body.resource ?? server, deviceEndpoint: device.href, tokenEndpoint: token.href, revocationEndpoint: revoke?.href };
+  return { resource: resource.body.resource, issuerOrigin: issuer.origin, deviceEndpoint: device.href, tokenEndpoint: token.href, revocationEndpoint: revoke?.href };
 }
 
 const form = (fields) => ({ method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams(fields).toString() });
@@ -69,7 +82,9 @@ const form = (fields) => ({ method: 'POST', headers: { 'content-type': 'applicat
 export async function requestCode(endpoints, server, fetchImpl = fetch) {
   const answer = await readJson(fetchImpl, endpoints.deviceEndpoint, form({ client_id: CLIENT_ID, scope: SCOPE, resource: endpoints.resource }), server);
   const body = answer.body ?? {};
-  const page = safeAddress(body.verification_uri ?? '');
+  const typed = safeAddress(body.verification_uri ?? '');
+  // The page to type the code on is Builtiz's own: never send the person to another site with a real code.
+  const page = typed && (!endpoints.issuerOrigin || typed.origin === endpoints.issuerOrigin) ? typed : undefined;
   if (!answer.ok || typeof body.device_code !== 'string' || typeof body.user_code !== 'string' || !page) {
     if (answer.status === 429) throw new SignInError('Builtiz is getting too many sign-in requests from here. Nothing was changed. Try again in 1 minute.', 'too_many');
     throw notAnswered(server);
