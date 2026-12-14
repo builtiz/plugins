@@ -158,11 +158,21 @@ export async function renew(signIn, { fetchImpl = fetch, now = Date.now } = {}) 
   throw new SignInError(`Builtiz at ${signIn.server} did not answer. Nothing was changed. Try again in 1 minute.`, 'unreachable');
 }
 
-/** Hands the refresh token back, so it can never be used again. Answers whether Builtiz took it. */
+/**
+ * Hands a sign-in back, so its key can never be used again. Answers true when it is over: handed back, or already ended.
+ * It is renewed first, so the key handed back is one Builtiz has not replaced: a replaced key reads as stolen and ends
+ * the key of every computer signed in. A server that answers a lost renewal again lets that renewal recover here.
+ */
 export async function handBack(signIn, fetchImpl = fetch) {
-  if (!signIn.revocationEndpoint || !signIn.refreshToken) return false;
+  if (!signIn.revocationEndpoint || !signIn.refreshToken) return true;
+  let fresh;
   try {
-    const answer = await fetchImpl(signIn.revocationEndpoint, { ...form({ token: signIn.refreshToken, token_type_hint: 'refresh_token', client_id: CLIENT_ID }), signal: AbortSignal.timeout(30_000) });
+    fresh = await renew(signIn, { fetchImpl });
+  } catch (error) {
+    return error instanceof SignInError && error.code === 'signed_out';
+  }
+  try {
+    const answer = await fetchImpl(signIn.revocationEndpoint, { ...form({ token: fresh.refreshToken, token_type_hint: 'refresh_token', client_id: CLIENT_ID }), signal: AbortSignal.timeout(30_000) });
     return answer.ok;
   } catch {
     return false;

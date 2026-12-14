@@ -167,15 +167,16 @@ async function wordsFrom(rest, io) {
 
 async function login(ctx, { openBrowser }) {
   const endpoints = await discover(ctx.server, ctx.deps.fetchImpl);
-  // One sign-in per computer: an earlier one is handed back first, before any new key exists. Builtiz reads a key it
-  // already replaced (a renewal whose answer was lost) as stolen and ends every key of that person, so handing back
-  // after the new sign-in could end it too.
-  await withLock(ctx.dir, async () => {
+  // One sign-in per computer: an earlier one is handed back first, before any new key exists, so nothing about the old
+  // key can end the new one. If Builtiz does not answer, nothing changes and the earlier sign-in stays.
+  const endedBefore = await withLock(ctx.dir, async () => {
     const before = await readAnySignIn(ctx.dir);
-    if (!before) return;
-    await handBack(before, ctx.deps.fetchImpl);
+    if (!before) return false;
+    if (!(await handBack(before, ctx.deps.fetchImpl))) throw new SignInError(`Builtiz at ${before.server} did not answer. Nothing was changed. Try again in 1 minute.`, 'unreachable');
     await forgetSignIn(ctx.dir);
+    return true;
   });
+  if (endedBefore) ctx.out('The earlier sign-in on this computer was ended.');
   const code = await requestCode(endpoints, ctx.server, ctx.deps.fetchImpl);
   ctx.out('To sign in, open this page and type the code:');
   ctx.out();
@@ -199,8 +200,13 @@ async function logout(ctx) {
     ctx.out('This computer is not signed in. Nothing was changed.');
     return 0;
   }
-  const handed = await handBack(saved, ctx.deps.fetchImpl);
-  await forgetSignIn(ctx.dir);
+  // Under the lock: handing back renews the key first, as a command does.
+  const handed = await withLock(ctx.dir, async () => {
+    const current = (await readAnySignIn(ctx.dir)) ?? saved;
+    const over = await handBack(current, ctx.deps.fetchImpl);
+    await forgetSignIn(ctx.dir);
+    return over;
+  });
   ctx.out(handed ? 'Signed out on this computer.' : 'Signed out on this computer. Builtiz did not answer, so to be sure, disconnect "Command line" in Builtiz: Settings, under AI assistants.');
   ctx.out('Other computers signed in as "Command line" stay signed in until you disconnect it in Settings.');
   return 0;

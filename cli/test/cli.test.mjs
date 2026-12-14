@@ -94,19 +94,44 @@ describe('builtiz login', () => {
     assert.match(result.out, /can write drafts only/);
   });
 
-  it('hands back the earlier sign-in before asking for a new code, so the old key can never end the new one', async () => {
+  it('renews the earlier sign-in, then hands that fresh key back, before asking for a new code', async () => {
     await signedIn();
-    await signedIn();
-    assert.deepEqual(builtiz.state.revoked, ['refresh-1']);
-    assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-2');
+    const result = await builtizCommand(['login']);
+    assert.equal(result.code, 0);
+    // The key handed back is the fresh one, never one Builtiz has already replaced.
+    assert.deepEqual(builtiz.state.revoked, ['refresh-2']);
+    assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-3');
     const urls = builtiz.state.calls.map((call) => new URL(call.url).pathname);
     assert.ok(urls.lastIndexOf('/api/auth/oauth2/revoke') < urls.lastIndexOf('/api/auth/device/code'));
+    assert.match(result.out, /The earlier sign-in on this computer was ended\./);
+  });
+
+  it('hands nothing back when the earlier sign-in had already ended, and signs in', async () => {
+    await signedIn();
+    builtiz.state.liveRefresh.clear();
+    const result = await builtizCommand(['login']);
+    assert.equal(result.code, 0);
+    assert.deepEqual(builtiz.state.revoked, []);
+    assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-2');
+  });
+
+  it('stops, keeping the earlier sign-in, when Builtiz does not answer the hand-back', async () => {
+    await signedIn();
+    builtiz.state.renewalsDown = true;
+    const result = await builtizCommand(['login']);
+    assert.equal(result.code, 1);
+    assert.match(result.err, /did not answer\. Nothing was changed\./);
+    assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-1');
+    // Only the first sign-in asked for a code.
+    assert.equal(builtiz.state.calls.filter((call) => call.url.endsWith('/api/auth/device/code')).length, 1);
   });
 
   it('hands back a sign-in to another Builtiz when signing in here', async () => {
     await writeSignIn(dir, { server: 'https://other.builtiz.test/mcp', resource: 'https://other.builtiz.test/mcp', tokenEndpoint: 'https://other.builtiz.test/api/auth/oauth2/token', revocationEndpoint: 'https://app.builtiz.test/api/auth/oauth2/revoke', accessToken: 'a', accessExpiresAt: 0, refreshToken: 'other-refresh', scope: 'drafts' });
+    builtiz.state.liveRefresh.add('other-refresh');
     await signedIn();
-    assert.deepEqual(builtiz.state.revoked, ['other-refresh']);
+    assert.deepEqual(builtiz.state.revoked, ['refresh-1']);
+    assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-2');
   });
 
   for (const [what, change] of [
@@ -142,7 +167,7 @@ describe('builtiz logout', () => {
     await signedIn();
     const result = await builtizCommand(['logout']);
     assert.equal(result.code, 0);
-    assert.deepEqual(builtiz.state.revoked, ['refresh-1']);
+    assert.deepEqual(builtiz.state.revoked, ['refresh-2']);
     await assert.rejects(readFile(join(dir, 'sign-in.json')));
   });
 });
