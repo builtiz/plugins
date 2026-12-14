@@ -94,11 +94,13 @@ describe('builtiz login', () => {
     assert.match(result.out, /can write drafts only/);
   });
 
-  it('signing in again to the same Builtiz hands nothing back, so a key renewed elsewhere cannot end the new sign-in', async () => {
+  it('hands back the earlier sign-in before asking for a new code, so the old key can never end the new one', async () => {
     await signedIn();
     await signedIn();
-    assert.deepEqual(builtiz.state.revoked, []);
+    assert.deepEqual(builtiz.state.revoked, ['refresh-1']);
     assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-2');
+    const urls = builtiz.state.calls.map((call) => new URL(call.url).pathname);
+    assert.ok(urls.lastIndexOf('/api/auth/oauth2/revoke') < urls.lastIndexOf('/api/auth/device/code'));
   });
 
   it('hands back a sign-in to another Builtiz when signing in here', async () => {

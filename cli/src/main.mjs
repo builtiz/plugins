@@ -167,6 +167,15 @@ async function wordsFrom(rest, io) {
 
 async function login(ctx, { openBrowser }) {
   const endpoints = await discover(ctx.server, ctx.deps.fetchImpl);
+  // One sign-in per computer: an earlier one is handed back first, before any new key exists. Builtiz reads a key it
+  // already replaced (a renewal whose answer was lost) as stolen and ends every key of that person, so handing back
+  // after the new sign-in could end it too.
+  await withLock(ctx.dir, async () => {
+    const before = await readAnySignIn(ctx.dir);
+    if (!before) return;
+    await handBack(before, ctx.deps.fetchImpl);
+    await forgetSignIn(ctx.dir);
+  });
   const code = await requestCode(endpoints, ctx.server, ctx.deps.fetchImpl);
   ctx.out('To sign in, open this page and type the code:');
   ctx.out();
@@ -177,14 +186,7 @@ async function login(ctx, { openBrowser }) {
   // Only the page itself is opened, never a link with the code in it: typing the code is what proves it is yours.
   if (openBrowser) (ctx.io.openUrl ?? openUrl)(code.page);
   const signIn = await waitForYes(endpoints, ctx.server, code, ctx.deps);
-  await withLock(ctx.dir, async () => {
-    const before = await readAnySignIn(ctx.dir);
-    // One sign-in per computer. One to another Builtiz is handed back. One to this Builtiz is only replaced: its key may
-    // have been renewed by a command whose answer was lost, and handing back a key Builtiz already replaced ends every
-    // key of this person on every computer, the new one too.
-    if (before && before.server !== signIn.server) await handBack(before, ctx.deps.fetchImpl);
-    await writeSignIn(ctx.dir, signIn);
-  });
+  await withLock(ctx.dir, () => writeSignIn(ctx.dir, signIn));
   const mayPost = signIn.scope.split(' ').includes('posts');
   ctx.out(mayPost ? 'Signed in. This computer can write drafts and schedule posts.' : 'Signed in. This computer can write drafts only.');
   ctx.out('Builtiz lists it as "Command line" in Settings, under AI assistants.');
