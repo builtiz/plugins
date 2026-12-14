@@ -3,7 +3,7 @@ import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
-import { main, readTime, shown } from '../src/main.mjs';
+import { localTime, main, readTime, shown } from '../src/main.mjs';
 import { readSignIn, withLock, writeSignIn } from '../src/store.mjs';
 import { fakeBuiltiz, SERVER, terminal } from './fake-builtiz.mjs';
 
@@ -50,7 +50,7 @@ describe('builtiz login', () => {
     assert.equal(result.code, 0, result.err);
     assert.match(result.out, /https:\/\/app\.builtiz\.test\/assistants\/code/);
     assert.match(result.out, /Code: WDJB-MJHT/);
-    assert.match(result.out, /Signed in\. This terminal can write drafts and schedule posts\./);
+    assert.match(result.out, /Signed in\. This computer can write drafts and schedule posts\./);
     // The page, never a link with the code in it: typing the code is what proves the sign-in is the person's own.
     assert.deepEqual(opened, ['https://app.builtiz.test/assistants/code']);
     // It asks for the code as Builtiz's own command line, for the MCP server alone, and never for a full sign-in.
@@ -94,11 +94,17 @@ describe('builtiz login', () => {
     assert.match(result.out, /can write drafts only/);
   });
 
-  it('hands back an earlier sign-in on this computer when signing in again', async () => {
+  it('signing in again to the same Builtiz hands nothing back, so a key renewed elsewhere cannot end the new sign-in', async () => {
     await signedIn();
     await signedIn();
-    assert.deepEqual(builtiz.state.revoked, ['refresh-1']);
+    assert.deepEqual(builtiz.state.revoked, []);
     assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-2');
+  });
+
+  it('hands back a sign-in to another Builtiz when signing in here', async () => {
+    await writeSignIn(dir, { server: 'https://other.builtiz.test/mcp', resource: 'https://other.builtiz.test/mcp', tokenEndpoint: 'https://other.builtiz.test/api/auth/oauth2/token', revocationEndpoint: 'https://app.builtiz.test/api/auth/oauth2/revoke', accessToken: 'a', accessExpiresAt: 0, refreshToken: 'other-refresh', scope: 'drafts' });
+    await signedIn();
+    assert.deepEqual(builtiz.state.revoked, ['other-refresh']);
   });
 
   for (const [what, change] of [
@@ -191,9 +197,9 @@ describe('builtiz schedule', () => {
     const result = await builtizCommand(['schedule', draft.id, '--at', '2026-12-20T09:00-08:00'], { answer: 'y' });
     assert.equal(result.code, 0, result.err);
     assert.match(result.out, /Shipped dark mode today\./);
-    assert.match(result.out, /Own words for x: Dark mode is out\./);
+    assert.match(result.out, /x version: Dark mode is out\./);
     assert.match(result.out, /On: Bluesky @ada\.test/);
-    assert.match(result.out, /At: .*2026/);
+    assert.match(result.out, /At: .*Dec 20.*\(.+ time\)/);
     assert.match(result.out, /Scheduled for Sun, Dec 20/);
     const call = builtiz.state.tools.find((tool) => tool.name === 'schedule_post');
     assert.deepEqual(call.args, { draftId: draft.id, revision: 4, publishAt: '2026-12-20T09:00-08:00' });
@@ -206,6 +212,22 @@ describe('builtiz schedule', () => {
     assert.equal(result.code, 0, result.err);
     assert.doesNotMatch(result.out, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
     assert.match(result.out, /Hello\[2K {2}On: X @someone-else/);
+  });
+
+  it('schedules nothing for a draft with no social account, and asks nothing', async () => {
+    builtiz.state.toolAnswers.get_draft = { content: [{ type: 'text', text: 'Here is the draft.' }], structuredContent: { draft: { ...draft, socialAccountIds: [] } } };
+    await signedIn();
+    const result = await builtizCommand(['schedule', draft.id, '--at', '2026-12-20T09:00-08:00'], { answer: 'y' });
+    assert.equal(result.code, 1);
+    assert.match(result.err, /no social account to post to\. Nothing was scheduled\./);
+    assert.ok(!builtiz.state.tools.some((tool) => tool.name === 'schedule_post'));
+  });
+
+  it('with --json, schedules only with --yes, since no words were shown to say yes to', async () => {
+    await signedIn();
+    const result = await builtizCommand(['schedule', draft.id, '--at', '2026-12-20T09:00-08:00', '--json'], { answer: 'y' });
+    assert.equal(result.code, 2);
+    assert.ok(!builtiz.state.tools.some((tool) => tool.name === 'schedule_post'));
   });
 
   it('schedules nothing without a yes', async () => {
@@ -280,7 +302,7 @@ describe('pieces', () => {
 
   it('shows social accounts as rows', () => {
     const lines = shown({ text: '1 social account is connected to Builtiz. Nothing was changed.\n\n{}', data: { socialAccounts: [{ id: 'a1', network: 'Bluesky', handle: 'ada.test', mayPost: false, needsReconnecting: true }] } });
-    assert.deepEqual(lines, ['1 social account is connected to Builtiz. Nothing was changed.', '  a1  Bluesky @ada.test  (this terminal may not post here, needs reconnecting in Builtiz)']);
+    assert.deepEqual(lines, ['1 social account is connected to Builtiz. Nothing was changed.', '  a1  Bluesky @ada.test  (may not post, needs reconnecting in Builtiz)']);
   });
 
   it('shows drafts and posts by their title, or the start of their words', () => {
@@ -288,11 +310,11 @@ describe('pieces', () => {
       { id: 'd1', title: '', excerpt: 'Shipped the command line today.', updatedAt: '2026-12-14T07:20:12.573Z', link: 'x' },
       { id: 'd2', title: 'Launch', excerpt: 'Big day', updatedAt: '2026-12-14T07:20:12.573Z', link: 'y' },
     ], total: 2, next: null } });
-    assert.deepEqual(drafts, ['2 drafts are not scheduled. This page has 2. Nothing was changed.', '  d1  Shipped the command line today.', '  d2  Launch']);
+    assert.deepEqual(drafts, ['2 drafts are not scheduled. Nothing was changed.', '  d1  Shipped the command line today.', '  d2  Launch']);
     const posts = shown({ text: '1 post was posted. This page has 1. Nothing was changed.', data: { posts: [
       { id: 'p1', draftId: 'd1', title: '', excerpt: 'Hello there', state: 'posted', publishAt: null, postedAt: '2026-12-14T07:20:00.000Z', network: 'Bluesky', handle: 'ada.test', url: null, link: 'z' },
     ], total: 1, next: null } });
-    assert.match(posts[1], /^ {2}p1 {2}.*2026.* {2}Bluesky @ada\.test {2}Hello there$/);
+    assert.match(posts[1], /^ {2}p1 {2}.*Dec 1[34].*time\) {2}Bluesky @ada\.test {2}Hello there$/);
   });
 
   it('says what a new draft means here, with how to schedule it, never what an AI assistant is told', () => {
@@ -311,7 +333,7 @@ describe('pieces', () => {
     assert.equal(said('It is due soon. Builtiz is emailing the person a link to undo it. The person can also unschedule it in Builtiz until then.'), 'It is due soon. Builtiz is emailing you a link to undo it. You can also unschedule it in Builtiz until then.');
     assert.equal(said('Moved back. If the person wants it again, they can schedule it in Builtiz: http://b.test/d'), 'Moved back. If you want it again, you can schedule it in Builtiz: http://b.test/d');
     assert.equal(said('Builtiz couldn\'t confirm it. Read it with get_post before you tell the person it is scheduled.'), 'Builtiz couldn\'t confirm it.');
-    assert.equal(shown({ text: '1 social account is connected to Builtiz. Nothing was changed.', data: { socialAccounts: [{ id: 'a1', network: 'Bluesky', handle: 'ada.test', mayPost: false, needsReconnecting: false }] } })[1], '  a1  Bluesky @ada.test  (this terminal may not post here)');
+    assert.equal(shown({ text: '1 social account is connected to Builtiz. Nothing was changed.', data: { socialAccounts: [{ id: 'a1', network: 'Bluesky', handle: 'ada.test', mayPost: false, needsReconnecting: false }] } })[1], '  a1  Bluesky @ada.test  (may not post)');
   });
 
   it('says a refusal about "the person" to you too', async () => {
@@ -325,6 +347,20 @@ describe('pieces', () => {
   it('prints a link once when the sentence already gives it', () => {
     const lines = shown({ text: 'Unscheduled the post on @ada.test on Bluesky. Nothing will post there. Its draft is in Builtiz: http://b.test/drafts/d1', data: { post: { id: 'p1', link: 'http://b.test/drafts/d1' } } });
     assert.deepEqual(lines, ['Unscheduled the post on @ada.test on Bluesky. Nothing will post there. Its draft is in Builtiz: http://b.test/drafts/d1']);
+  });
+
+  it('says a time in the city\'s time, with the year only when it is not this year', () => {
+    const now = Date.parse('2026-12-14T08:00:00Z');
+    assert.equal(localTime('2026-12-21T17:00:00Z', { now, zone: 'America/Los_Angeles' }), 'Mon, Dec 21, 9:00 AM (Los Angeles time)');
+    assert.equal(localTime('2027-01-04T17:00:00Z', { now, zone: 'America/Los_Angeles' }), 'Mon, Jan 4, 2027, 9:00 AM (Los Angeles time)');
+    assert.equal(localTime('2026-12-21T17:00:00Z', { now, zone: 'UTC' }), 'Mon, Dec 21, 5:00 PM (universal time)');
+  });
+
+  it('says Builtiz\'s sentences for an AI assistant as this computer\'s, with builtiz login', () => {
+    const said = (text) => shown({ text, data: null })[0];
+    assert.equal(said('This AI assistant is no longer connected to Builtiz. Nothing was changed. Connect Builtiz again in your AI assistant.'), 'This computer is no longer connected to Builtiz. Nothing was changed. Run builtiz login.');
+    assert.equal(said('2 drafts are not scheduled. This page has 2. Nothing was changed.'), '2 drafts are not scheduled. Nothing was changed.');
+    assert.equal(said('That time has passed. Nothing was scheduled. Send a later `publishAt`, or use post_now.'), 'That time has passed. Nothing was scheduled. Use a later time with --at.');
   });
 
   it('a file for another server is not used, and a file others could read is closed again', async () => {
@@ -341,8 +377,25 @@ describe('pieces', () => {
   it('a lock left by a command that stopped is taken after a while', async () => {
     await writeFile(join(dir, 'sign-in.lock'), '1');
     const { utimes } = await import('node:fs/promises');
-    const old = new Date(Date.now() - 60_000);
+    const old = new Date(Date.now() - 200_000);
     await utimes(join(dir, 'sign-in.lock'), old, old);
     assert.equal(await withLock(dir, async () => 'ran'), 'ran');
+  });
+
+  it('a lock younger than 2 minutes is never taken, so a slow renewal is not run twice', async () => {
+    await writeFile(join(dir, 'sign-in.lock'), 'another');
+    const { utimes } = await import('node:fs/promises');
+    const recent = new Date(Date.now() - 60_000);
+    await utimes(join(dir, 'sign-in.lock'), recent, recent);
+    await assert.rejects(withLock(dir, async () => 'ran', { waitMs: 300 }));
+    assert.equal(await readFile(join(dir, 'sign-in.lock'), 'utf8'), 'another');
+  });
+
+  it('removes only its own lock', async () => {
+    await withLock(dir, async () => {
+      // Another command took the lock over meanwhile: this one must leave it.
+      await writeFile(join(dir, 'sign-in.lock'), 'another');
+    });
+    assert.equal(await readFile(join(dir, 'sign-in.lock'), 'utf8'), 'another');
   });
 });

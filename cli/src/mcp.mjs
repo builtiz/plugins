@@ -62,13 +62,13 @@ export async function callTool(server, accessToken, name, args = {}, fetchImpl =
   }
   if (response.status === 401) throw new ToolError('Your sign-in ended. Run builtiz login to sign in again.', 'signed_out');
   if (response.status === 403 && /insufficient_scope/i.test(response.headers.get('www-authenticate') ?? '')) {
-    throw new ToolError('This terminal was signed in before you allowed it to schedule. Nothing was changed. Run builtiz login to use the new permission.', 'signed_out');
+    throw new ToolError('This computer was signed in before you allowed it to schedule. Nothing was changed. Run builtiz login to use the new permission.', 'signed_out');
   }
   const text = await response.text();
   const message = readAnswer(response.headers.get('content-type'), text, id);
-  if (response.status === 429) throw new ToolError(message?.error?.message ?? 'Builtiz is getting too many requests from this terminal. Nothing was changed. Try again in 1 minute.', 'too_many');
+  if (response.status === 429) throw new ToolError('Builtiz is getting too many requests from this computer. Nothing was changed. Try again in 1 minute.', 'too_many');
   if (!message) throw new ToolError(`Builtiz at ${server} gave an answer the command line cannot read. Nothing was changed. Try again in 1 minute.`, 'unreachable');
-  if (message.error) return { text: String(message.error.message ?? 'Builtiz refused this. Nothing was changed.'), data: undefined, refused: true };
+  if (message.error) return { text: "Builtiz couldn't read this command's details. Nothing was changed. Check the ids and the time, then try again.", data: undefined, refused: true };
   const result = message.result ?? {};
   const words = (result.content ?? []).filter((part) => part?.type === 'text').map((part) => part.text).join('\n');
   return { text: words, data: result.structuredContent, refused: result.isError === true };

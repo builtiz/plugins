@@ -122,7 +122,7 @@ export async function waitForYes(endpoints, server, code, { fetchImpl = fetch, s
     if (error === 'access_denied') throw new SignInError('You chose Not now in Builtiz. Nothing was connected.', 'denied');
     if (error === 'expired_token') throw new SignInError('The code ran out of time. Nothing was connected. Run builtiz login again.', 'expired');
     if (answer.status >= 500 || answer.body === undefined) continue;
-    throw new SignInError(answer.body?.error_description ?? 'Builtiz did not connect this terminal. Nothing was changed. Run builtiz login again.', 'refused');
+    throw new SignInError('Builtiz did not connect this computer. Nothing was changed. Run builtiz login again.', 'refused');
   }
 }
 
@@ -154,7 +154,7 @@ export async function renew(signIn, { fetchImpl = fetch, now = Date.now } = {}) 
     // A renewal that sends no new refresh token keeps the old one.
     return { ...renewed, refreshToken: renewed.refreshToken ?? signIn.refreshToken };
   }
-  if (answer.status >= 400 && answer.status < 500) throw new SignInError('This terminal is no longer connected to Builtiz. Run builtiz login to sign in again.', 'signed_out');
+  if (answer.status >= 400 && answer.status < 500) throw new SignInError('This computer is no longer connected to Builtiz. Run builtiz login to sign in again.', 'signed_out');
   throw new SignInError(`Builtiz at ${signIn.server} did not answer. Nothing was changed. Try again in 1 minute.`, 'unreachable');
 }
 

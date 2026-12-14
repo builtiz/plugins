@@ -3,6 +3,7 @@
 
 import { chmod, mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 /** The folder: `$BUILTIZ_CONFIG_DIR`, else `$XDG_CONFIG_HOME/builtiz`, else `%APPDATA%\builtiz` on Windows, else `~/.config/builtiz`. */
@@ -69,12 +70,18 @@ export async function writeSignIn(dir, signIn) {
   const temporary = join(dir, `${FILE}.${process.pid}.${Date.now()}.tmp`);
   const handle = await open(temporary, 'wx', 0o600);
   try {
-    await handle.writeFile(`${JSON.stringify(signIn, null, 2)}\n`);
-    await handle.sync();
-  } finally {
-    await handle.close();
+    try {
+      await handle.writeFile(`${JSON.stringify(signIn, null, 2)}\n`);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, join(dir, FILE));
+  } catch (error) {
+    // A sign-in half written is never left behind.
+    await rm(temporary, { force: true });
+    throw error;
   }
-  await rename(temporary, join(dir, FILE));
 }
 
 export async function forgetSignIn(dir) {
@@ -85,21 +92,24 @@ export async function forgetSignIn(dir) {
  * Runs `work` while holding the sign-in lock, so two commands never renew the same key at once: Builtiz reads a renewal
  * sent twice as a stolen key and ends the sign-in. A lock older than `staleMs` is from a command that stopped, and is taken.
  */
-export async function withLock(dir, work, { waitMs = 20_000, staleMs = 30_000, stepMs = 100 } = {}) {
+export async function withLock(dir, work, { waitMs = 20_000, staleMs = 120_000, stepMs = 100 } = {}) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, LOCK);
+  // Each lock says whose it is, so a command removes only its own. Stale only well past a request's 30 seconds, so a
+  // slow renewal is never run twice (Builtiz reads one key renewed twice as stolen, and ends them all).
+  const mine = `${process.pid}-${randomUUID()}`;
   const started = Date.now();
   for (;;) {
     try {
       const handle = await open(path, 'wx', 0o600);
-      await handle.writeFile(String(process.pid));
+      await handle.writeFile(mine);
       await handle.close();
       break;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
       const age = await stat(path).then((info) => Date.now() - info.mtimeMs, () => 0);
       if (age > staleMs) {
-        await rm(path, { force: true });
+        await takeStale(path, mine);
         continue;
       }
       if (Date.now() - started > waitMs) throw new Error('Another builtiz command is signing in. Try again in a moment.');
@@ -109,6 +119,24 @@ export async function withLock(dir, work, { waitMs = 20_000, staleMs = 30_000, s
   try {
     return await work();
   } finally {
-    await rm(path, { force: true });
+    const holder = await readFile(path, 'utf8').catch(() => undefined);
+    if (holder === mine) await rm(path, { force: true });
   }
+}
+
+/**
+ * Moves a stale lock aside by renaming it, which only one command can do. If what was moved is not the stale lock (a
+ * command took it over between the look and the move), it is put back.
+ */
+async function takeStale(path, mine) {
+  const stale = await readFile(path, 'utf8').catch(() => undefined);
+  const aside = `${path}.${mine}`;
+  try {
+    await rename(path, aside);
+  } catch {
+    return;
+  }
+  const moved = await readFile(aside, 'utf8').catch(() => undefined);
+  if (moved !== stale) await rename(aside, path).catch(() => undefined);
+  else await rm(aside, { force: true });
 }

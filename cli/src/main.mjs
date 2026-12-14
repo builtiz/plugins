@@ -20,10 +20,10 @@ Usage: builtiz <command> [options]
 Sign in
   login                         Sign in to Builtiz with a code you allow in your browser
   logout                        Sign out on this computer
-  status                        Say where this terminal is signed in
+  status                        Say where this computer is signed in
 
 Drafts and posts
-  accounts                      List your social accounts, and where this terminal may post
+  accounts                      List your social accounts, and where this computer may post
   drafts [--search <words>]     List drafts that are not scheduled
   draft <words> [--title <t>] [--account <id>]...
                                 Save a draft. Use - to read the words from standard input
@@ -36,13 +36,13 @@ Drafts and posts
   preview <words>               See how a post fits on each network (no sign-in needed)
 
 Options
-  --server <address>            Builtiz's MCP address (default ${DEFAULT_SERVER}, or $BUILTIZ_SERVER)
+  --server <address>            Builtiz's address (default ${DEFAULT_SERVER}, or $BUILTIZ_SERVER)
   --json                        Print Builtiz's answer as JSON
   --no-browser                  login: print the address without opening a browser
   --help, --version
 
 Times for --at: 2026-12-20T09:00-08:00, or 2026-12-20 09:00 in this computer's time zone.
-Disconnect this terminal any time in Builtiz: Settings, AI assistants, "Command line".`;
+Disconnect it any time in Builtiz: Settings, under AI assistants, "Command line".`;
 
 const OPTIONS = {
   server: { type: 'string' },
@@ -129,7 +129,7 @@ export async function main(argv, io) {
       err(error.message);
       return 1;
     }
-    err(`The command line stopped: ${error?.message ?? error}. Nothing more was changed.`);
+    err("Builtiz couldn't finish this command. Nothing more was changed. Try again in 1 minute.");
     return 1;
   }
 }
@@ -173,18 +173,20 @@ async function login(ctx, { openBrowser }) {
   ctx.out(`  ${code.page}`);
   ctx.out(`  Code: ${shownCode(code.userCode)}`);
   ctx.out();
-  ctx.out('Allow it only if you ran builtiz login yourself a moment ago. Waiting for you to allow it (Ctrl+C to stop)…');
+  ctx.out('Waiting for you to allow it in Builtiz (Ctrl+C to stop)…');
   // Only the page itself is opened, never a link with the code in it: typing the code is what proves it is yours.
   if (openBrowser) (ctx.io.openUrl ?? openUrl)(code.page);
   const signIn = await waitForYes(endpoints, ctx.server, code, ctx.deps);
   await withLock(ctx.dir, async () => {
     const before = await readAnySignIn(ctx.dir);
-    // An earlier sign-in on this computer, to this or another Builtiz, is handed back: one sign-in per computer.
-    if (before && before.refreshToken !== signIn.refreshToken) await handBack(before, ctx.deps.fetchImpl);
+    // One sign-in per computer. One to another Builtiz is handed back. One to this Builtiz is only replaced: its key may
+    // have been renewed by a command whose answer was lost, and handing back a key Builtiz already replaced ends every
+    // key of this person on every computer, the new one too.
+    if (before && before.server !== signIn.server) await handBack(before, ctx.deps.fetchImpl);
     await writeSignIn(ctx.dir, signIn);
   });
   const mayPost = signIn.scope.split(' ').includes('posts');
-  ctx.out(mayPost ? 'Signed in. This terminal can write drafts and schedule posts.' : 'Signed in. This terminal can write drafts only.');
+  ctx.out(mayPost ? 'Signed in. This computer can write drafts and schedule posts.' : 'Signed in. This computer can write drafts only.');
   ctx.out('Builtiz lists it as "Command line" in Settings, under AI assistants.');
   return 0;
 }
@@ -192,12 +194,12 @@ async function login(ctx, { openBrowser }) {
 async function logout(ctx) {
   const saved = await readAnySignIn(ctx.dir);
   if (!saved) {
-    ctx.out('This terminal is not signed in. Nothing was changed.');
+    ctx.out('This computer is not signed in. Nothing was changed.');
     return 0;
   }
   const handed = await handBack(saved, ctx.deps.fetchImpl);
   await forgetSignIn(ctx.dir);
-  ctx.out(handed ? 'Signed out on this computer.' : 'Signed out on this computer. Builtiz did not answer, so to be sure, disconnect "Command line" in Builtiz: Settings, AI assistants.');
+  ctx.out(handed ? 'Signed out on this computer.' : 'Signed out on this computer. Builtiz did not answer, so to be sure, disconnect "Command line" in Builtiz: Settings, under AI assistants.');
   ctx.out('Other computers signed in as "Command line" stay signed in until you disconnect it in Settings.');
   return 0;
 }
@@ -205,18 +207,18 @@ async function logout(ctx) {
 async function status(ctx) {
   const saved = await readSignIn(ctx.dir, ctx.server);
   if (!saved) {
-    ctx.out(`This terminal is not signed in to ${ctx.server}. Run builtiz login.`);
+    ctx.out(`This computer is not signed in to ${ctx.server}. Run builtiz login.`);
     return 1;
   }
   const mayPost = saved.scope.split(' ').includes('posts');
-  ctx.out(`Signed in to ${saved.server}. ${mayPost ? 'This terminal can write drafts and schedule posts.' : 'This terminal can write drafts only.'}`);
+  ctx.out(`Signed in to ${saved.server}. ${mayPost ? 'This computer can write drafts and schedule posts.' : 'This computer can write drafts only.'}`);
   return 0;
 }
 
 /** A key that works now: the kept one, or a renewed one. Renewing happens under the lock, so two commands never both renew. */
 async function freshKey(ctx, { usedKey } = {}) {
   const saved = await readSignIn(ctx.dir, ctx.server);
-  if (!saved) throw new SignInError(`This terminal is not signed in to ${ctx.server}. Run builtiz login first.`, 'signed_out');
+  if (!saved) throw new SignInError(`This computer is not signed in to ${ctx.server}. Run builtiz login first.`, 'signed_out');
   if (stillGood(saved, ctx.deps.now) && saved.accessToken !== usedKey) return saved.accessToken;
   return withLock(ctx.dir, async () => {
     // Another command may have renewed it while this one waited.
@@ -265,7 +267,7 @@ async function run(ctx, tool, args, { signedIn = true } = {}) {
 /** Builtiz's sentences speak to an AI assistant; one that says to connect again means `builtiz login` here. */
 function forTerminal(text) {
   const said = forPerson(text);
-  return /Connect Builtiz (again )?in your AI assistant/.test(said) ? `${said} In this terminal: run builtiz login.` : said;
+  return said;
 }
 
 const sentence = (text) => text.split('\n\n')[0];
@@ -279,6 +281,13 @@ const PERSON = [
   [/If the person wants it again, they can/g, 'If you want it again, you can'],
   [/emailing the person/g, 'emailing you'],
   [/The person can /g, 'You can '],
+  [/ This page has \d[\d,]*\./g, ''],
+  [/ Send a later `publishAt`, or use post_now\./g, ' Use a later time with --at.'],
+  [/ Send `socialAccountIds` from list_social_accounts\./g, ' Add --account <id> from builtiz accounts.'],
+  [/ Read it again with get_draft, show the person the newest words, and send its revision\./g, ' Run builtiz schedule again to see the newest words.'],
+  [/Connect Builtiz (again )?in your AI assistant[^.]*\./g, 'Run builtiz login.'],
+  [/This AI assistant/g, 'This computer'],
+  [/this AI assistant/g, 'this computer'],
 ];
 const forPerson = (line) => PERSON.reduce((text, [pattern, said]) => text.replace(pattern, said), line);
 const oneLine = (text, max) => {
@@ -287,10 +296,18 @@ const oneLine = (text, max) => {
 };
 
 /** A time as this computer's clock shows it. */
-export function localTime(iso) {
+export function localTime(iso, { now = Date.now(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone } = {}) {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return String(iso);
-  return at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  const thisYear = new Date(now).toLocaleString('en-US', { year: 'numeric', timeZone: zone }) === at.toLocaleString('en-US', { year: 'numeric', timeZone: zone });
+  const when = at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(thisYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', timeZone: zone });
+  return `${when} (${zoneName(zone)})`;
+}
+
+/** A time zone as people say it: the city's time, as Builtiz says it on screen ("Los Angeles time"). */
+export function zoneName(zone) {
+  if (!zone || /^(UTC|Etc\/UTC|Etc\/GMT|GMT)$/.test(zone)) return 'universal time';
+  return `${zone.split('/').pop().replace(/_/g, ' ')} time`;
 }
 
 /** What a tool's answer prints: Builtiz's sentence, then its data as rows a person reads. */
@@ -299,7 +316,7 @@ export function shown({ text, data }) {
   if (!data) return lines;
   if (Array.isArray(data.socialAccounts)) {
     for (const account of data.socialAccounts) {
-      const may = account.mayPost ? 'may post' : 'this terminal may not post here';
+      const may = account.mayPost ? 'may post' : 'may not post';
       const fix = account.needsReconnecting ? ', needs reconnecting in Builtiz' : '';
       lines.push(`  ${account.id}  ${account.network} @${account.handle}  (${may}${fix})`);
     }
@@ -320,8 +337,8 @@ export function shown({ text, data }) {
     const draft = data.draft;
     if (draft.title) lines.push(`Title: ${draft.title}`);
     if (typeof draft.text === 'string') lines.push('', draft.text, '');
-    for (const [network, words] of Object.entries(draft.versions ?? {})) if (words) lines.push(`Own words for ${network}:`, words, '');
-    if (draft.revision !== undefined) lines.push(`Draft ${draft.id}, revision ${draft.revision}`);
+    for (const [network, words] of Object.entries(draft.versions ?? {})) if (words) lines.push(`${network} version:`, words, '');
+    if (draft.id) lines.push(`Draft ${draft.id}`);
     if (draft.link) lines.push(draft.link);
     if (data.approveLink) lines.push(`To schedule it: builtiz schedule ${draft.id} --at "YYYY-MM-DD HH:MM"`);
   } else if (data.post?.link && !lines[0].includes(data.post.link)) lines.push(data.post.link);
@@ -363,22 +380,28 @@ async function schedule(ctx, draftId, values) {
   const accounts = await callSignedIn(ctx, 'list_social_accounts', {});
   const known = new Map((accounts.data?.socialAccounts ?? []).map((account) => [account.id, account]));
   const chosen = values.account ?? draft.socialAccountIds ?? [];
+  if (chosen.length === 0) {
+    ctx.err('This draft has no social account to post to. Nothing was scheduled. Add --account <id> from builtiz accounts.');
+    return 1;
+  }
+  // With --json the words are not shown, so there is nothing to say yes to: only --yes schedules.
+  if (ctx.json && !values.yes) throw new UsageError('builtiz schedule --json shows no words to say yes to. Nothing was scheduled. Add --yes to schedule without asking.');
   // What will post, where and when, shown before the yes: the person's yes is to these exact words.
   if (!ctx.json) {
     ctx.out('This will be scheduled:');
     ctx.out();
     if (draft.title) ctx.out(`  Title: ${draft.title}`);
     for (const line of String(draft.text ?? '').split('\n')) ctx.out(`  ${line}`);
-    for (const [network, words] of Object.entries(draft.versions ?? {})) if (words) ctx.out(`  (Own words for ${network}: ${oneLine(words, 60)})`);
+    for (const [network, words] of Object.entries(draft.versions ?? {})) if (words) ctx.out(`  (${network} version: ${oneLine(words, 60)})`);
     ctx.out();
     const where = chosen.map((id) => (known.has(id) ? `${known.get(id).network} @${known.get(id).handle}` : id));
-    ctx.out(`  On: ${where.length > 0 ? where.join(', ') : 'no social account chosen'}`);
+    ctx.out(`  On: ${where.join(', ')}`);
     ctx.out(`  At: ${localTime(publishAt)}`);
     ctx.out();
   }
   if (!values.yes) {
     const ask = ctx.io.ask ?? askInTerminal(ctx.io);
-    if (!ask) throw new UsageError('builtiz schedule asks before it schedules, and this terminal cannot answer. Add --yes to schedule without asking.');
+    if (!ask) throw new UsageError('builtiz schedule asks before it schedules, and nobody can answer here. Nothing was scheduled. Add --yes to schedule without asking.');
     const reply = await ask('Schedule it? Type y to schedule: ');
     if (!/^y(es)?$/i.test(reply.trim())) {
       ctx.out('Nothing was scheduled.');
