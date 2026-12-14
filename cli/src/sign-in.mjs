@@ -154,7 +154,12 @@ export async function renew(signIn, { fetchImpl = fetch, now = Date.now } = {}) 
     // A renewal that sends no new refresh token keeps the old one.
     return { ...renewed, refreshToken: renewed.refreshToken ?? signIn.refreshToken };
   }
-  if (answer.status >= 400 && answer.status < 500) throw new SignInError('This computer is no longer connected to Builtiz. Run builtiz login to sign in again.', 'signed_out');
+  if (answer.status >= 400 && answer.status < 500) {
+    const ended = new SignInError('This computer is no longer connected to Builtiz. Run builtiz login to sign in again.', 'signed_out');
+    // Only invalid_grant says the key itself is over; other refusals say nothing about it.
+    ended.keyEnded = answer.body?.error === 'invalid_grant';
+    throw ended;
+  }
   throw new SignInError(`Builtiz at ${signIn.server} did not answer. Nothing was changed. Try again in 1 minute.`, 'unreachable');
 }
 
@@ -164,12 +169,13 @@ export async function renew(signIn, { fetchImpl = fetch, now = Date.now } = {}) 
  * the key of every computer signed in. A server that answers a lost renewal again lets that renewal recover here.
  */
 export async function handBack(signIn, fetchImpl = fetch) {
-  if (!signIn.revocationEndpoint || !signIn.refreshToken) return true;
+  if (!signIn.refreshToken) return true;
+  if (!signIn.revocationEndpoint) return false;
   let fresh;
   try {
     fresh = await renew(signIn, { fetchImpl });
   } catch (error) {
-    return error instanceof SignInError && error.code === 'signed_out';
+    return error instanceof SignInError && error.keyEnded === true;
   }
   try {
     const answer = await fetchImpl(signIn.revocationEndpoint, { ...form({ token: fresh.refreshToken, token_type_hint: 'refresh_token', client_id: CLIENT_ID }), signal: AbortSignal.timeout(30_000) });

@@ -172,7 +172,9 @@ async function login(ctx, { openBrowser }) {
   const endedBefore = await withLock(ctx.dir, async () => {
     const before = await readAnySignIn(ctx.dir);
     if (!before) return false;
-    if (!(await handBack(before, ctx.deps.fetchImpl))) throw new SignInError(`Builtiz at ${before.server} did not answer. Nothing was changed. Try again in 1 minute.`, 'unreachable');
+    if (!(await handBack(before, ctx.deps.fetchImpl))) {
+      throw new SignInError(`Builtiz couldn't end the earlier sign-in on this computer, so nothing was changed. Try again in 1 minute. If it keeps happening, disconnect "Command line" in Settings, under AI assistants, then run builtiz logout.`, 'unreachable');
+    }
     await forgetSignIn(ctx.dir);
     return true;
   });

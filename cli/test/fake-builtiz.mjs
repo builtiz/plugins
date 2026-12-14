@@ -58,6 +58,7 @@ export function fakeBuiltiz() {
       }
       if (fields.get('grant_type') === 'refresh_token') {
         if (state.renewalsDown) throw new TypeError('fetch failed');
+        if (state.renewalRefusal) return json(400, { error: state.renewalRefusal });
         state.refreshes += 1;
         const old = fields.get('refresh_token');
         if (!state.liveRefresh.has(old)) return json(400, { error: 'invalid_grant' });

@@ -120,10 +120,28 @@ describe('builtiz login', () => {
     builtiz.state.renewalsDown = true;
     const result = await builtizCommand(['login']);
     assert.equal(result.code, 1);
-    assert.match(result.err, /did not answer\. Nothing was changed\./);
+    assert.match(result.err, /couldn't end the earlier sign-in on this computer, so nothing was changed\./);
     assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-1');
     // Only the first sign-in asked for a code.
     assert.equal(builtiz.state.calls.filter((call) => call.url.endsWith('/api/auth/device/code')).length, 1);
+  });
+
+  for (const refusal of ['invalid_request', 'invalid_client']) {
+    it(`stops, keeping the earlier sign-in, when Builtiz refuses its renewal with ${refusal}: only invalid_grant means it ended`, async () => {
+      await signedIn();
+      builtiz.state.renewalRefusal = refusal;
+      const result = await builtizCommand(['login']);
+      assert.equal(result.code, 1);
+      assert.equal((await readSignIn(dir, SERVER)).refreshToken, 'refresh-1');
+    });
+  }
+
+  it('logout without an address to hand the key back to says to disconnect in Settings', async () => {
+    await signedIn();
+    const saved = await readSignIn(dir, SERVER);
+    await writeSignIn(dir, { ...saved, revocationEndpoint: undefined });
+    const result = await builtizCommand(['logout']);
+    assert.match(result.out, /disconnect "Command line" in Builtiz/);
   });
 
   it('hands back a sign-in to another Builtiz when signing in here', async () => {
